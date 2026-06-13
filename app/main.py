@@ -29,7 +29,7 @@ def main():
                     "description": "Read and return the contents of a file",
                     "parameters": {
                         "type": "object",
-                        "propertirs":{
+                        "properties":{
                             "file_path": {
                                 "type": "string",
                                 "description": "The path to the file to read"
