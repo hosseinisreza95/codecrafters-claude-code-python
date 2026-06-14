@@ -7,7 +7,7 @@ from openai import OpenAI
 API_KEY = os.getenv("OPENROUTER_API_KEY")
 BASE_URL = os.getenv("OPENROUTER_BASE_URL", default="https://openrouter.ai/api/v1")
 
-# Define the tools in a separate variable to keep the code clean
+# Define both Read and Write tools so the model knows it can use them
 TOOLS = [
     {
         "type": "function",
@@ -23,6 +23,27 @@ TOOLS = [
                     }
                 },
                 "required": ["file_path"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "Write",
+            "description": "Write content to a file",
+            "parameters": {
+                "type": "object",
+                "required": ["file_path", "content"],
+                "properties": {
+                    "file_path": {
+                        "type": "string",
+                        "description": "The path of the file to write to"
+                    },
+                    "content": {
+                        "type": "string",
+                        "description": "The content to write to the file"
+                    }
+                }
             }
         }
     }
@@ -59,7 +80,6 @@ def main():
 
         # 4. Check if the model requested any tool calls
         if message.tool_calls:
-            # Iterate through tool calls as the model might request multiple tools at once
             for tool_call in message.tool_calls:
                 if tool_call.function.name == "Read":
                     arguments = json.loads(tool_call.function.arguments)
@@ -72,14 +92,34 @@ def main():
                     except Exception as e:
                         content = f"Error reading file: {e}"
                     
-                    # 5. Do not print the tool result; append it to the messages list instead
                     messages.append({
                         "role": "tool",
                         "tool_call_id": tool_call.id,
                         "content": content
                     })
+                    
+                elif tool_call.function.name == "Write":
+                    arguments = json.loads(tool_call.function.arguments)
+                    file_path = arguments.get("file_path")
+                    file_content = arguments.get("content")
+                    
+                    # Write/Overwrite the file contents
+                    try:
+                        # 'w' mode creates the file if it doesn't exist, or overwrites it if it does
+                        with open(file_path, 'w') as file:
+                            file.write(file_content)
+                        tool_response = "File written successfully."
+                    except Exception as e:
+                        tool_response = f"Error writing file: {e}"
+                    
+                    # Append the tool execution result back to the messages loop
+                    messages.append({
+                        "role": "tool",
+                        "tool_call_id": tool_call.id,
+                        "content": tool_response
+                    })
         else:
-            # 6. If no tool calls, the model has reached the final answer
+            # 5. If no tool calls, the model has reached the final answer
             if message.content:
                 print(message.content, end="")
             
@@ -88,4 +128,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-    
