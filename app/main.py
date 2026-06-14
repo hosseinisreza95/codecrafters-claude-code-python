@@ -2,12 +2,13 @@ import argparse
 import os
 import sys
 import json
+import subprocess  # Added to execute shell commands
 from openai import OpenAI
 
 API_KEY = os.getenv("OPENROUTER_API_KEY")
 BASE_URL = os.getenv("OPENROUTER_BASE_URL", default="https://openrouter.ai/api/v1")
 
-# Define both Read and Write tools so the model knows it can use them
+# Define Read, Write, and Bash tools so the model knows its full capabilities
 TOOLS = [
     {
         "type": "function",
@@ -42,6 +43,23 @@ TOOLS = [
                     "content": {
                         "type": "string",
                         "description": "The content to write to the file"
+                    }
+                }
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "Bash",
+            "description": "Execute a shell command",
+            "parameters": {
+                "type": "object",
+                "required": ["command"],
+                "properties": {
+                    "command": {
+                        "type": "string",
+                        "description": "The command to execute"
                     }
                 }
             }
@@ -85,7 +103,6 @@ def main():
                     arguments = json.loads(tool_call.function.arguments)
                     file_path = arguments.get("file_path")
                     
-                    # Read the file contents
                     try:
                         with open(file_path, 'r') as file:
                             content = file.read()
@@ -103,16 +120,37 @@ def main():
                     file_path = arguments.get("file_path")
                     file_content = arguments.get("content")
                     
-                    # Write/Overwrite the file contents
                     try:
-                        # 'w' mode creates the file if it doesn't exist, or overwrites it if it does
                         with open(file_path, 'w') as file:
                             file.write(file_content)
                         tool_response = "File written successfully."
                     except Exception as e:
                         tool_response = f"Error writing file: {e}"
                     
-                    # Append the tool execution result back to the messages loop
+                    messages.append({
+                        "role": "tool",
+                        "tool_call_id": tool_call.id,
+                        "content": tool_response
+                    })
+
+                elif tool_call.function.name == "Bash":
+                    arguments = json.loads(tool_call.function.arguments)
+                    command = arguments.get("command")
+                    
+                    # Execute the shell command and capture stdout/stderr
+                    try:
+                        result = subprocess.run(
+                            command,
+                            shell=True,
+                            capture_output=True,
+                            text=True
+                        )
+                        # Combine standard output and error output for the model
+                        tool_response = result.stdout + result.stderr
+                    except Exception as e:
+                        tool_response = f"Error executing bash command: {e}"
+                    
+                    # Append the bash execution result back to the messages loop
                     messages.append({
                         "role": "tool",
                         "tool_call_id": tool_call.id,
